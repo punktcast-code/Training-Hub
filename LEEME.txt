@@ -1,0 +1,27 @@
+TRAINING HUB · ACTUALIZACIÓN 2.0
+
+Archivos para subir a la raíz del repositorio GitHub Pages:
+- index.html
+- manifest.webmanifest
+- sw.js
+- icon-192.png
+- icon-512.png
+
+En GitHub: Code > Add file > Upload files. Extrae este ZIP en el teléfono y selecciona los cinco archivos anteriores desde la carpeta extraída. Súbelos directamente a la raíz del repositorio y confirma Commit changes.
+
+Esta actualización conserva el origen/ruta de la PWA y no elimina trainingHubSessionV1 ni las claves nuevas de biblioteca e historial de localStorage.
+
+Funciones incluidas:
+- Biblioteca de sesiones guardadas y botón para cargarlas.
+- Historial de sesiones completadas.
+- Valoración tras completar: Suave, Medio o Duro.
+- Editor de ejercicios con descansos entre series opcionales y configurables.
+- Descanso final independiente tras completar todas las series.
+- Nuevo logo inspirado en carrera, bici y objetivo Sevilla 3:15.
+
+Persistencia:
+- Sesión activa, biblioteca e historial se guardan en localStorage del dispositivo/navegador.
+- No hay sincronización automática entre dispositivos ni subida de datos a GitHub.
+- Exporta las sesiones en JSON para copias de seguridad y traslado a otro dispositivo.
+
+El service worker pasa a training-hub-v2 para renovar la caché tras publicar.

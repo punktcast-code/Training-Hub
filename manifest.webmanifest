@@ -1,16 +1,26 @@
 {
   "id": "./",
-  "name": "Training Hub · Entrenamiento guiado",
+  "name": "Training Hub · Sevilla 3:15",
   "short_name": "Training Hub",
-  "description": "Sesiones de fuerza guiadas con audio, temporizador y cuenta atrás.",
+  "description": "Entrenamientos guiados de carrera, bicicleta, fuerza y triatlón. Objetivo Sevilla 3:15.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#0b1422",
-  "theme_color": "#101b2b",
+  "theme_color": "#071326",
   "icons": [
-    {"src": "./icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
-    {"src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
   ]
 }
