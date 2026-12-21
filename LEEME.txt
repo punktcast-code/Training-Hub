@@ -1,27 +1,24 @@
-TRAINING HUB · ACTUALIZACIÓN 2.0
+TRAINING HUB — ACTUALIZACIÓN: FOTOS EN HISTORIAL Y BIBLIOTECA
 
-Archivos para subir a la raíz del repositorio GitHub Pages:
+Archivos incluidos:
 - index.html
-- manifest.webmanifest
 - sw.js
-- icon-192.png
-- icon-512.png
 
-En GitHub: Code > Add file > Upload files. Extrae este ZIP en el teléfono y selecciona los cinco archivos anteriores desde la carpeta extraída. Súbelos directamente a la raíz del repositorio y confirma Commit changes.
+INSTALACIÓN EN GITHUB PAGES
+1. No desinstales la PWA ni borres los datos del navegador.
+2. Abre el repositorio punktcast-code/Training-Hub.
+3. Sustituye únicamente index.html y sw.js por los dos archivos de este paquete.
+4. Conserva manifest.webmanifest y los iconos actuales sin cambios.
+5. Haz commit de los dos archivos y espera a que GitHub Pages publique el cambio.
+6. Con conexión a internet, abre https://punktcast-code.github.io/Training-Hub/ en Chrome. Después cierra completamente Training Hub y vuelve a abrir la PWA.
 
-Esta actualización conserva el origen/ruta de la PWA y no elimina trainingHubSessionV1 ni las claves nuevas de biblioteca e historial de localStorage.
+QUÉ CORRIGE
+- Recupera las fotos de las sesiones desde la biblioteca de ejercicios cuando las sesiones se guardan de forma compacta.
+- Muestra miniaturas de los ejercicios en las tarjetas de sesiones guardadas y actividades completadas.
+- Al cargar una actividad del historial, recupera las fotografías asociadas.
+- Evita que una ilustración genérica sustituya a una fotografía personalizada ya guardada.
+- Ocultar un ejercicio del catálogo ya no elimina su imagen del historial ni de sesiones antiguas.
+- El service worker cambia a una caché nueva y prioriza la versión publicada del HTML cuando hay conexión, manteniendo una copia para uso sin conexión.
 
-Funciones incluidas:
-- Biblioteca de sesiones guardadas y botón para cargarlas.
-- Historial de sesiones completadas.
-- Valoración tras completar: Suave, Medio o Duro.
-- Editor de ejercicios con descansos entre series opcionales y configurables.
-- Descanso final independiente tras completar todas las series.
-- Nuevo logo inspirado en carrera, bici y objetivo Sevilla 3:15.
-
-Persistencia:
-- Sesión activa, biblioteca e historial se guardan en localStorage del dispositivo/navegador.
-- No hay sincronización automática entre dispositivos ni subida de datos a GitHub.
-- Exporta las sesiones en JSON para copias de seguridad y traslado a otro dispositivo.
-
-El service worker pasa a training-hub-v2 para renovar la caché tras publicar.
+IMPORTANTE
+La biblioteca, el historial y las sesiones se guardan en el almacenamiento local de ese navegador. Esta actualización conserva las claves de almacenamiento existentes; no sincroniza automáticamente los datos entre dispositivos.

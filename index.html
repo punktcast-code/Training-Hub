@@ -4,6 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#101b2b" />
+<meta name="training-hub-build" content="2026-12-21-photo-history-fix" />
 <link rel="manifest" href="./manifest.webmanifest" />
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -38,6 +39,10 @@
 .library-card-actions{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}
 .rating-chip{display:inline-block;border:1px solid #426078;border-radius:999px;padding:3px 8px;font-size:10px;color:#d4e5f4;margin-top:7px}
 .rating-chip.suave{border-color:#3a826e;color:#a8f0d7}.rating-chip.medio{border-color:#8e754a;color:#f4d18c}.rating-chip.duro{border-color:#8d5360;color:#ffb5bd}
+.history-photo-strip{display:flex;gap:8px;overflow-x:auto;padding:10px 0 2px;scrollbar-width:thin}
+.history-thumb{flex:0 0 76px;width:76px;margin:0;min-width:0}
+.history-thumb img{display:block;width:76px;height:68px;object-fit:cover;border-radius:9px;border:1px solid var(--line);background:#081426}
+.history-thumb figcaption{font-size:9px;line-height:1.25;color:var(--muted);margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .exercise-dialog{width:min(660px,calc(100% - 24px));max-height:92dvh;border:1px solid #38516a;border-radius:20px;background:#111f31;color:var(--text);padding:20px;box-shadow:var(--shadow)}
 .exercise-dialog::backdrop{background:#020914cc;backdrop-filter:blur(4px)}
 .dialog-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}.dialog-head h2{margin:0;font-size:18px}
@@ -249,6 +254,11 @@ function getExercisePhoto(name,kind,imageData){
  try{const rows=JSON.parse(localStorage.getItem("trainingHubExerciseLibraryV1")||"[]"),key=String(name||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toLowerCase().replace(/\s+/g," ");const item=rows.find(x=>String(x.name||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toLowerCase().replace(/\s+/g," ")===key);const stored=safeExerciseImage(item?.imageData||item?.image||"");if(stored)return stored;}catch(e){}
  return exerciseImages[kind]||"";
 }
+function hydrateSessionPhotos(raw){
+ const copy=normalizeSession(raw);
+ copy.exercises=copy.exercises.map(e=>({...e,imageData:getExercisePhoto(e.name,e.demo,e.imageData)}));
+ return copy;
+}
 function sessionWithoutPhotos(raw){const copy=normalizeSession(raw);copy.exercises=copy.exercises.map(e=>{const item={...e};delete item.imageData;return item;});return copy;}
 function exerciseVisual(kind,label,imageData){
  const src=getExercisePhoto(label,kind,imageData);
@@ -371,8 +381,11 @@ function catalogExerciseRecord(e){
 }
 function upsertExerciseCatalog(e){
  if(!e||!String(e.name||"").trim())return;
- const list=readStore("trainingHubExerciseLibraryV1",[]),record=catalogExerciseRecord(e),idx=list.findIndex(x=>exerciseKey(x.name)===record.id||x.id===record.id);
- if(idx>=0){const prev=list[idx];record.imageData=record.imageData||safeExerciseImage(prev.imageData||prev.image||"");record.note=record.note||prev.note||"";record.focus=record.focus||prev.focus||"Fuerza general";record.demo=record.demo||prev.demo||"squat";list[idx]={...prev,...record};}
+ const list=readStore("trainingHubExerciseLibraryV1",[]),key=exerciseKey(e.name),idx=list.findIndex(x=>exerciseKey(x.name)===key||x.id===key),prev=idx>=0?list[idx]:null;
+ const customPhoto=safeExerciseImage(e.imageData||e.image||"")||safeExerciseImage(prev?.imageData||prev?.image||"");
+ const source={...e,imageData:customPhoto||exerciseImages[e.demo||prev?.demo||"squat"]||""};
+ const record=catalogExerciseRecord(source);
+ if(prev){record.imageData=customPhoto||safeExerciseImage(prev.imageData||prev.image||"")||record.imageData;record.note=record.note||prev.note||"";record.focus=record.focus||prev.focus||"Fuerza general";record.demo=record.demo||prev.demo||"squat";list[idx]={...prev,...record};}
  else list.unshift(record);
  writeStore("trainingHubExerciseLibraryV1",list);
 }
@@ -386,13 +399,15 @@ function seedExerciseCatalog(){
  items.forEach(upsertExerciseCatalog);
 }
 function compactSavedSessionPhotos(){
+ // Preserve every exercise photo in the dedicated exercise catalog before removing duplicate copies.
+ seedExerciseCatalog();
  const sessions=readStore("trainingHubLibraryV1",[]).map(x=>x.session?{...x,session:sessionWithoutPhotos(x.session)}:x);
  const history=readStore("trainingHubHistoryV1",[]).map(x=>x.session?{...x,session:sessionWithoutPhotos(x.session)}:x);
  writeStore("trainingHubLibraryV1",sessions);writeStore("trainingHubHistoryV1",history);
 }
 function renderExercisePicker(){
  const search=(document.getElementById("exLibrarySearch")?.value||"").trim().toLowerCase();
- const list=readStore("trainingHubExerciseLibraryV1",[]).filter(x=>!search||`${x.name} ${x.focus} ${x.note}`.toLowerCase().includes(search));
+ const list=readStore("trainingHubExerciseLibraryV1",[]).filter(x=>!x.archived&&(!search||`${x.name} ${x.focus} ${x.note}`.toLowerCase().includes(search)));
  const picker=document.getElementById("exLibraryPicker");if(!picker)return;
  picker.innerHTML=list.map(x=>`<option value="${esc(x.id)}">${esc(x.name)} · ${esc(x.focus||"Fuerza")}</option>`).join("")||`<option value="">${readStore("trainingHubExerciseLibraryV1",[]).length?"Sin coincidencias":"La biblioteca se llenará al guardar sesiones"}</option>`;
 }
@@ -408,34 +423,45 @@ function appendCatalogExercise(id){
  const e=readStore("trainingHubExerciseLibraryV1",[]).find(x=>x.id===id);if(!e)return;
  session.exercises.push({...catalogExerciseRecord(e),imageData:safeExerciseImage(e.imageData||"")});saveLocal();render();setTab("editor");notify(`${e.name} añadido a la sesión`);
 }
-function deleteCatalogExercise(id){if(!confirm("¿Eliminar este ejercicio de tu biblioteca? No se borrará de las sesiones guardadas."))return;writeStore("trainingHubExerciseLibraryV1",readStore("trainingHubExerciseLibraryV1",[]).filter(x=>x.id!==id));renderLibrary();}
+function deleteCatalogExercise(id){
+ if(!confirm("¿Ocultar este ejercicio de tu biblioteca? Su ficha y fotografía se conservarán internamente para que el historial y las sesiones antiguas sigan mostrándolas."))return;
+ const list=readStore("trainingHubExerciseLibraryV1",[]).map(x=>x.id===id?{...x,archived:true}:x);
+ writeStore("trainingHubExerciseLibraryV1",list);renderLibrary();
+}
 function saveCurrentToLibrary(){
+ addSessionExercisesToCatalog(session);
  const lib=readStore("trainingHubLibraryV1",[]),snapshot=sessionWithoutPhotos(session);
  const existing=lib.findIndex(x=>x.session&&x.session.title.toLowerCase()===snapshot.title.toLowerCase());
  const record={id:existing>=0?lib[existing].id:`s${Date.now()}${Math.random().toString(36).slice(2,6)}`,savedAt:new Date().toISOString(),session:snapshot};
  if(existing>=0)lib[existing]=record;else lib.unshift(record);
  if(writeStore("trainingHubLibraryV1",lib))notify(existing>=0?"Sesión actualizada en la biblioteca":"Sesión guardada en la biblioteca");
 }
+function renderSessionPhotoStrip(raw){
+ const exercises=normalizeSession(raw).exercises.slice(0,5);
+ const thumbs=exercises.map(e=>{const src=getExercisePhoto(e.name,e.demo,e.imageData);return src?`<figure class="history-thumb"><img src="${src}" alt="${esc(e.name)}" loading="lazy"><figcaption>${esc(e.name)}</figcaption></figure>`:""}).filter(Boolean).join("");
+ return thumbs?`<div class="history-photo-strip">${thumbs}</div>`:"";
+}
 function renderLibrary(){
  const lib=readStore("trainingHubLibraryV1",[]),history=readStore("trainingHubHistoryV1",[]);
  document.getElementById("libraryCount").textContent=`${lib.length} sesiones`;
  document.getElementById("historyCount").textContent=`${history.length} completadas`;
- document.getElementById("savedSessionsList").innerHTML=lib.map(x=>`<div class="library-card"><strong>${esc(x.session.title)}</strong><small>${esc(x.session.subtitle||"Sin descripción")} · ${x.session.exercises.length} ejercicios · Guardada ${new Date(x.savedAt).toLocaleDateString("es-ES")}</small><div class="library-card-actions"><button class="mini" onclick="loadLibrarySession('${esc(x.id)}')">Cargar sesión</button><button class="mini" onclick="deleteLibrarySession('${esc(x.id)}')">Eliminar</button></div></div>`).join("")||`<div class="empty">Aún no tienes sesiones guardadas. Abre el editor y pulsa “Guardar en biblioteca”.</div>`;
- document.getElementById("completedSessionsList").innerHTML=history.map(x=>`<div class="history-card"><strong>${esc(x.title)}</strong><small>${new Date(x.completedAt).toLocaleString("es-ES")}</small><span class="rating-chip ${esc(x.rating||"")}">${x.rating?`Esfuerzo: ${esc(x.rating)}`:"Sin valoración"} · Hecha</span><div class="library-card-actions"><button class="mini" onclick="loadHistorySession('${esc(x.id)}')">Cargar de nuevo</button></div></div>`).join("")||`<div class="empty">Todavía no has completado sesiones desde esta versión.</div>`;
+ document.getElementById("savedSessionsList").innerHTML=lib.map(x=>`<div class="library-card"><strong>${esc(x.session.title)}</strong><small>${esc(x.session.subtitle||"Sin descripción")} · ${x.session.exercises.length} ejercicios · Guardada ${new Date(x.savedAt).toLocaleDateString("es-ES")}</small>${renderSessionPhotoStrip(x.session)}<div class="library-card-actions"><button class="mini" onclick="loadLibrarySession('${esc(x.id)}')">Cargar sesión</button><button class="mini" onclick="deleteLibrarySession('${esc(x.id)}')">Eliminar</button></div></div>`).join("")||`<div class="empty">Aún no tienes sesiones guardadas. Abre el editor y pulsa “Guardar en biblioteca”.</div>`;
+ document.getElementById("completedSessionsList").innerHTML=history.map(x=>`<div class="history-card"><strong>${esc(x.title)}</strong><small>${new Date(x.completedAt).toLocaleString("es-ES")}</small>${x.session?renderSessionPhotoStrip(x.session):""}<span class="rating-chip ${esc(x.rating||"")}">${x.rating?`Esfuerzo: ${esc(x.rating)}`:"Sin valoración"} · Hecha</span><div class="library-card-actions"><button class="mini" onclick="loadHistorySession('${esc(x.id)}')">Cargar de nuevo</button></div></div>`).join("")||`<div class="empty">Todavía no has completado sesiones desde esta versión.</div>`;
  renderExerciseCatalog();
 }
 function renderExerciseCatalog(){
  const search=(document.getElementById("exerciseCatalogSearch")?.value||"").trim().toLowerCase();
- const all=readStore("trainingHubExerciseLibraryV1",[]),items=all.filter(x=>!search||`${x.name} ${x.focus} ${x.note}`.toLowerCase().includes(search));
+ const all=readStore("trainingHubExerciseLibraryV1",[]).filter(x=>!x.archived),items=all.filter(x=>!search||`${x.name} ${x.focus} ${x.note}`.toLowerCase().includes(search));
  const count=document.getElementById("exerciseCatalogCount"),list=document.getElementById("exerciseCatalogList");if(!count||!list)return;
  count.textContent=`${all.length} ejercicios`;
- list.innerHTML=items.map(x=>{const img=safeExerciseImage(x.imageData||"")||exerciseImages[x.demo]||"";return `<article class="exercise-catalog-card">${img?`<img src="${img}" alt="${esc(x.name)}" loading="lazy">`:`<div class="empty">Sin foto</div>`}<div class="catalog-copy"><strong>${esc(x.name)}</strong><small>${esc(x.focus||"Fuerza general")} · ${esc(x.reps||"")}</small><div class="library-card-actions"><button class="mini" onclick="appendCatalogExercise('${esc(x.id)}')">Añadir</button><button class="mini" onclick="deleteCatalogExercise('${esc(x.id)}')">Eliminar</button></div></div></article>`;}).join("")||`<div class="empty">${all.length?"No hay ejercicios que coincidan con la búsqueda.":"Todavía no hay ejercicios guardados. Se añadirán automáticamente desde tus próximas sesiones."}</div>`;
+ list.innerHTML=items.map(x=>{const img=safeExerciseImage(x.imageData||"")||exerciseImages[x.demo]||"";return `<article class="exercise-catalog-card">${img?`<img src="${img}" alt="${esc(x.name)}" loading="lazy">`:`<div class="empty">Sin foto</div>`}<div class="catalog-copy"><strong>${esc(x.name)}</strong><small>${esc(x.focus||"Fuerza general")} · ${esc(x.reps||"")}</small><div class="library-card-actions"><button class="mini" onclick="appendCatalogExercise('${esc(x.id)}')">Añadir</button><button class="mini" onclick="deleteCatalogExercise('${esc(x.id)}')">Ocultar</button></div></div></article>`;}).join("")||`<div class="empty">${all.length?"No hay ejercicios que coincidan con la búsqueda.":"Todavía no hay ejercicios guardados. Se añadirán automáticamente desde tus próximas sesiones."}</div>`;
 }
-function loadLibrarySession(id){const rec=readStore("trainingHubLibraryV1",[]).find(x=>x.id===id);if(!rec)return;session=normalizeSession(rec.session);saveLocal();render();setTab("timeline");notify("Sesión cargada");}
+function loadLibrarySession(id){const rec=readStore("trainingHubLibraryV1",[]).find(x=>x.id===id);if(!rec)return;session=hydrateSessionPhotos(rec.session);saveLocal();render();setTab("timeline");notify("Sesión cargada");}
 function deleteLibrarySession(id){if(!confirm("¿Eliminar esta sesión guardada de la biblioteca?"))return;writeStore("trainingHubLibraryV1",readStore("trainingHubLibraryV1",[]).filter(x=>x.id!==id));renderLibrary();}
-function loadHistorySession(id){const rec=readStore("trainingHubHistoryV1",[]).find(x=>x.id===id);if(!rec||!rec.session)return;session=normalizeSession(rec.session);saveLocal();render();setTab("timeline");notify("Sesión del historial cargada");}
+function loadHistorySession(id){const rec=readStore("trainingHubHistoryV1",[]).find(x=>x.id===id);if(!rec||!rec.session)return;session=hydrateSessionPhotos(rec.session);saveLocal();render();setTab("timeline");notify("Sesión del historial cargada");}
 function saveCompletion(rating){
  if(completionSaved)return;
+ addSessionExercisesToCatalog(session);
  const history=readStore("trainingHubHistoryV1",[]);
  history.unshift({id:`h${Date.now()}${Math.random().toString(36).slice(2,6)}`,title:session.title,completedAt:new Date().toISOString(),rating,session:sessionWithoutPhotos(session)});
  if(writeStore("trainingHubHistoryV1",history.slice(0,200))){
@@ -739,10 +765,11 @@ document.getElementById("screenToggle").addEventListener("click",async()=>{
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&workoutOpen&&keepScreenOn){requestScreenWakeLock();}});
 window.addEventListener("pageshow",()=>{if(workoutOpen&&keepScreenOn)requestScreenWakeLock();});
 if("serviceWorker" in navigator&&(location.protocol==="https:"||location.hostname==="localhost")){
- window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
+ window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"}).then(reg=>reg.update().catch(()=>{})).catch(()=>{}));
 }
 updateCoachControls();
 seedExerciseCatalog();
+session=hydrateSessionPhotos(session);
 compactSavedSessionPhotos();
 render();
 renderLibrary();
